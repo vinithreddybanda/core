@@ -21,7 +21,10 @@ import com.maxrave.kotlinytmusicscraper.YouTube
 import com.maxrave.kotlinytmusicscraper.models.MediaType
 import com.maxrave.kotlinytmusicscraper.models.response.PlayerResponse
 import com.maxrave.logger.Logger
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -33,6 +36,7 @@ internal class StreamRepositoryImpl(
     private val localDataSource: LocalDataSource,
     private val youTube: YouTube,
 ) : StreamRepository {
+    private val metadataScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     override suspend fun insertNewFormat(newFormat: NewFormatEntity) =
         withContext(Dispatchers.IO) {
             localDataSource.insertNewFormat(newFormat)
@@ -112,6 +116,30 @@ internal class StreamRepositoryImpl(
                 } else {
                     ITAG.MUXED_360P
                 }
+
+            if (!isDownloading && !isVideo && !muxed) {
+                val cached = localDataSource.getNewFormat(videoId)
+                val cachedUrl = cached?.audioUrl
+                val requestedTwin = ITAG.highQualityTwinOf(itag)
+                val qualityMatches = cached != null &&
+                    (cached.itag == itag || cached.itag == requestedTwin)
+                val isValid = cached != null && !cached.expiredTime.isBefore(now())
+                if (cached != null && qualityMatches && isValid && !cachedUrl.isNullOrBlank()) {
+                    val streamUrl = if (youTube.isManifestUrl(cachedUrl)) {
+                        cachedUrl
+                    } else {
+                        buildString {
+                            append(cachedUrl)
+                            cached.cpn?.let { append("&cpn=").append(it) }
+                            append("&range=0-").append(cached.contentLength ?: 10_000_000L)
+                        }
+                    }
+                    Logger.i("Stream", videoId + ": reusing valid cached audio format itag " + cached.itag)
+                    emit(streamUrl)
+                    return@flow
+                }
+            }
+
             youTube
                 .player(
                     videoId,
@@ -199,39 +227,8 @@ internal class StreamRepositoryImpl(
                             ", expires in ${response.streamingData?.expiresInSeconds}s",
                     )
                     val durationSecond = response.videoDetails?.lengthSeconds?.toIntOrNull()
-                    // AutoMix metadata from Tidal official API
-                    var tidalBpm: Int? = null
-                    var tidalMusicKey: String? = null
-                    var tidalKeyScale: String? = null
-                    if (!isVideo && durationSecond != null && data.third == MediaType.Song) {
-                        val title = response.videoDetails?.title ?: ""
-                        val author = response.videoDetails?.author ?: ""
-                        val q =
-                            "$title $author"
-                                .replace(
-                                    Regex("\\((feat\\.|ft.|cùng với|con|mukana|com|avec|合作音乐人: ) "),
-                                    " ",
-                                ).replace(
-                                    Regex("( và | & | и | e | und |, |和| dan)"),
-                                    " ",
-                                ).replace("  ", " ")
-                                .replace(Regex("([()])"), "")
-                                .replace(".", " ")
-                                .replace("  ", " ")
-                        Logger.d("Stream", "Search Tidal metadata for: $q")
-                        youTube
-                            .searchTidalMetadata(q, durationSecond)
-                            .onSuccess { metadata ->
-                                Logger.d("Stream", "Tidal metadata: $metadata")
-                                tidalBpm = metadata.bpm
-                                tidalMusicKey = metadata.musicKey
-                                tidalKeyScale = metadata.keyScale
-                            }.onFailure {
-                                Logger.e("Stream", "Tidal metadata error: ${it.message}", it)
-                            }
-                    }
-                    insertNewFormat(
-                        NewFormatEntity(
+                    val durationSecond = response.videoDetails?.lengthSeconds?.toIntOrNull()
+                    val resolvedFormat = NewFormatEntity(
                             videoId = if (VIDEO_QUALITY.itags.contains(format?.itag)) "${MERGING_DATA_TYPE.VIDEO}$videoId" else videoId,
                             itag = format?.itag ?: itag,
                             mimeType =
@@ -274,11 +271,42 @@ internal class StreamRepositoryImpl(
                             expiredTime = now().plusSeconds(response.streamingData?.expiresInSeconds?.toLong() ?: 0L),
                             audioUrl = if (muxed) response.streamingData?.hlsManifestUrl else format?.url,
                             videoUrl = if (muxed) response.streamingData?.hlsManifestUrl else videoFormat?.url,
-                            bpm = tidalBpm,
-                            musicKey = tidalMusicKey,
-                            keyScale = tidalKeyScale,
-                        ),
-                    )
+                        )
+                    insertNewFormat(resolvedFormat)
+
+                    // Tidal tempo/key enrichment is useful for Automix, but must never sit on the
+                    // critical path between tapping Play and receiving the resolved audio URL.
+                    if (!isVideo && durationSecond != null && data.third == MediaType.Song) {
+                        val title = response.videoDetails?.title.orEmpty()
+                        val author = response.videoDetails?.author.orEmpty()
+                        val query = (title + " " + author)
+                            .replace(Regex("\\((feat\\.|ft.|cùng với|con|mukana|com|avec|合作音乐人: ) "), " ")
+                            .replace(Regex("( và | & | и | e | und |, |和| dan)"), " ")
+                            .replace(Regex("[()]"), "")
+                            .replace(".", " ")
+                            .replace(Regex("\\s+"), " ")
+                            .trim()
+                        metadataScope.launch {
+                            val result = runCatching { youTube.searchTidalMetadata(query, durationSecond) }
+                            val metadata = result.getOrNull()
+                            if (metadata != null) {
+                                localDataSource.getNewFormat(resolvedFormat.videoId)?.let { stored ->
+                                    localDataSource.updateNewFormat(
+                                        stored.copy(
+                                            bpm = metadata.bpm,
+                                            musicKey = metadata.musicKey,
+                                            keyScale = metadata.keyScale,
+                                        ),
+                                    )
+                                }
+                            } else {
+                                result.exceptionOrNull()?.let {
+                                    Logger.w("Stream", "Deferred Tidal metadata failed for " + videoId + ": " + it.message)
+                                }
+                            }
+                        }
+                    }
+
                     if (data.first != null) {
                         emit(
                             if (muxed) {
