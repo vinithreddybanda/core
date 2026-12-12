@@ -24,6 +24,7 @@ import com.maxrave.domain.extension.now
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.repository.PlaylistRepository
 import com.maxrave.domain.utils.Resource
+import com.maxrave.domain.utils.isEndlessQueueId
 import com.maxrave.domain.utils.isRadioMix
 import com.maxrave.domain.utils.toTrack
 import com.maxrave.kotlinytmusicscraper.YouTube
@@ -309,6 +310,10 @@ internal class PlaylistRepositoryImpl(
         viewString: String,
     ): Flow<Resource<PlaylistBrowse>> =
         flow {
+            if (playlistId.isEndlessQueueId()) {
+                emit(Resource.Error<PlaylistBrowse>("Radio queues are endless; use getPlaylistData for radio playback"))
+                return@flow
+            }
             runCatching {
                 var id = ""
                 id +=
