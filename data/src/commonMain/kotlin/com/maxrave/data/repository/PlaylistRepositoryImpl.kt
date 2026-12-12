@@ -424,7 +424,7 @@ internal class PlaylistRepositoryImpl(
                                             playlist.tracks.toMutableList().apply {
                                                 addAll(listContent)
                                             },
-                                        trackCount = (playlist.trackCount + listContent.size),
+                                        trackCount = playlist.tracks.size + listContent.size,
                                     ),
                                 ),
                             )
