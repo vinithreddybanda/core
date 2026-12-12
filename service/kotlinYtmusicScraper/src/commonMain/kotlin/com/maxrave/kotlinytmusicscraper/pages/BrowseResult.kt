@@ -5,6 +5,7 @@ import com.maxrave.kotlinytmusicscraper.models.YTItem
 data class BrowseResult(
     val title: String?,
     val items: List<Item>,
+    val continuation: String? = null,
 ) {
     data class Item(
         val title: String?,
