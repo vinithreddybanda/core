@@ -56,6 +56,7 @@ internal class SearchRepositoryImpl(
                         parseSearchSong(result).let { list ->
                             listSongs.addAll(list)
                         }
+                        emit(Resource.Success<ArrayList<SongsResult>>(ArrayList(listSongs)))
                         var count = 0
                         while (count < 2 && countinueParam != null) {
                             youTube
@@ -66,6 +67,7 @@ internal class SearchRepositoryImpl(
                                     }
                                     count++
                                     countinueParam = values.continuation
+                                    emit(Resource.Success<ArrayList<SongsResult>>(ArrayList(listSongs)))
                                 }.onFailure {
                                     Logger.e("Continue", "Error: ${it.message}")
                                     countinueParam = null
@@ -73,7 +75,7 @@ internal class SearchRepositoryImpl(
                                 }
                         }
 
-                        emit(Resource.Success<ArrayList<SongsResult>>(listSongs))
+                        
                     }.onFailure { e ->
                         Logger.d("Search", "Error: ${e.message}")
                         emit(Resource.Error<ArrayList<SongsResult>>(e.message.toString()))
@@ -100,6 +102,7 @@ internal class SearchRepositoryImpl(
                         parseSearchVideo(result).let { list ->
                             listSongs.addAll(list)
                         }
+                        emit(Resource.Success<ArrayList<VideosResult>>(ArrayList(listSongs)))
                         var count = 0
                         while (count < 2 && countinueParam != null) {
                             youTube
@@ -110,6 +113,7 @@ internal class SearchRepositoryImpl(
                                     }
                                     count++
                                     countinueParam = values.continuation
+                                    emit(Resource.Success<ArrayList<VideosResult>>(ArrayList(listSongs)))
                                 }.onFailure {
                                     Logger.e("Continue", "Error: ${it.message}")
                                     countinueParam = null
@@ -117,7 +121,7 @@ internal class SearchRepositoryImpl(
                                 }
                         }
 
-                        emit(Resource.Success<ArrayList<VideosResult>>(listSongs))
+                        
                     }.onFailure { e ->
                         Logger.d("Search", "Error: ${e.message}")
                         emit(Resource.Error<ArrayList<VideosResult>>(e.message.toString()))
@@ -139,13 +143,12 @@ internal class SearchRepositoryImpl(
                 youTube
                     .search(query, YouTube.SearchFilter.FILTER_PODCAST)
                     .onSuccess { result ->
-                        println(query)
                         val listPlaylist: ArrayList<PlaylistsResult> = arrayListOf()
                         var countinueParam = result.continuation
-                        Logger.w("Podcast", "result: $result")
                         parsePodcast(result.listPodcast).let { list ->
                             listPlaylist.addAll(list)
                         }
+                        emit(Resource.Success<ArrayList<PlaylistsResult>>(ArrayList(listPlaylist)))
                         var count = 0
                         while (count < 2 && countinueParam != null) {
                             youTube
@@ -156,13 +159,14 @@ internal class SearchRepositoryImpl(
                                     }
                                     count++
                                     countinueParam = values.continuation
+                                    emit(Resource.Success<ArrayList<PlaylistsResult>>(ArrayList(listPlaylist)))
                                 }.onFailure {
                                     Logger.e("Continue", "Error: ${it.message}")
                                     countinueParam = null
                                     count++
                                 }
                         }
-                        emit(Resource.Success<ArrayList<PlaylistsResult>>(listPlaylist))
+                        
                     }.onFailure { e ->
                         Logger.d("Search", "Error: ${e.message}")
                         emit(Resource.Error<ArrayList<PlaylistsResult>>(e.message.toString()))
@@ -189,6 +193,7 @@ internal class SearchRepositoryImpl(
                         parseSearchPlaylist(result).let { list ->
                             listPlaylist.addAll(list)
                         }
+                        emit(Resource.Success<ArrayList<PlaylistsResult>>(ArrayList(listPlaylist)))
                         var count = 0
                         while (count < 2 && countinueParam != null) {
                             youTube
@@ -199,13 +204,14 @@ internal class SearchRepositoryImpl(
                                     }
                                     count++
                                     countinueParam = values.continuation
+                                    emit(Resource.Success<ArrayList<PlaylistsResult>>(ArrayList(listPlaylist)))
                                 }.onFailure {
                                     Logger.e("Continue", "Error: ${it.message}")
                                     countinueParam = null
                                     count++
                                 }
                         }
-                        emit(Resource.Success<ArrayList<PlaylistsResult>>(listPlaylist))
+                        
                     }.onFailure { e ->
                         Logger.d("Search", "Error: ${e.message}")
                         emit(Resource.Error<ArrayList<PlaylistsResult>>(e.message.toString()))
@@ -232,6 +238,7 @@ internal class SearchRepositoryImpl(
                         parseSearchArtist(result).let { list ->
                             listArtist.addAll(list)
                         }
+                        emit(Resource.Success<ArrayList<ArtistsResult>>(ArrayList(listArtist)))
                         var count = 0
                         while (count < 2 && countinueParam != null) {
                             youTube
@@ -242,13 +249,14 @@ internal class SearchRepositoryImpl(
                                     }
                                     count++
                                     countinueParam = values.continuation
+                                    emit(Resource.Success<ArrayList<ArtistsResult>>(ArrayList(listArtist)))
                                 }.onFailure {
                                     Logger.e("Continue", "Error: ${it.message}")
                                     countinueParam = null
                                     count++
                                 }
                         }
-                        emit(Resource.Success<ArrayList<ArtistsResult>>(listArtist))
+                        
                     }.onFailure { e ->
                         Logger.d("Search", "Error: ${e.message}")
                         emit(Resource.Error<ArrayList<ArtistsResult>>(e.message.toString()))
@@ -275,6 +283,7 @@ internal class SearchRepositoryImpl(
                         parseSearchAlbum(result).let { list ->
                             listAlbum.addAll(list)
                         }
+                        emit(Resource.Success<ArrayList<AlbumsResult>>(ArrayList(listAlbum)))
                         var count = 0
                         while (count < 2 && countinueParam != null) {
                             youTube
@@ -285,13 +294,14 @@ internal class SearchRepositoryImpl(
                                     }
                                     count++
                                     countinueParam = values.continuation
+                                    emit(Resource.Success<ArrayList<AlbumsResult>>(ArrayList(listAlbum)))
                                 }.onFailure {
                                     Logger.e("Continue", "Error: ${it.message}")
                                     countinueParam = null
                                     count++
                                 }
                         }
-                        emit(Resource.Success<ArrayList<AlbumsResult>>(listAlbum))
+                        
                     }.onFailure { e ->
                         Logger.d("Search", "Error: ${e.message}")
                         emit(Resource.Error<ArrayList<AlbumsResult>>(e.message.toString()))
@@ -318,6 +328,7 @@ internal class SearchRepositoryImpl(
                         parseSearchPlaylist(result).let { list ->
                             listPlaylist.addAll(list)
                         }
+                        emit(Resource.Success<ArrayList<PlaylistsResult>>(ArrayList(listPlaylist)))
                         var count = 0
                         while (count < 2 && countinueParam != null) {
                             youTube
@@ -328,13 +339,14 @@ internal class SearchRepositoryImpl(
                                     }
                                     count++
                                     countinueParam = values.continuation
+                                    emit(Resource.Success<ArrayList<PlaylistsResult>>(ArrayList(listPlaylist)))
                                 }.onFailure {
                                     Logger.e("Continue", "Error: ${it.message}")
                                     countinueParam = null
                                     count++
                                 }
                         }
-                        emit(Resource.Success<ArrayList<PlaylistsResult>>(listPlaylist))
+                        
                     }.onFailure { e ->
                         Logger.d("Search", "Error: ${e.message}")
                         emit(Resource.Error<ArrayList<PlaylistsResult>>(e.message.toString()))
