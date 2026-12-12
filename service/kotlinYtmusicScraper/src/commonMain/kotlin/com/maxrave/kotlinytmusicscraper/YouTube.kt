@@ -1030,6 +1030,13 @@ class YouTube {
     ): Result<BrowseResult> =
         runCatching {
             val response = ytMusic.browse(WEB_REMIX, browseId = browseId, params = params).body<BrowseResponse>()
+            val sectionList = response.contents
+                ?.singleColumnBrowseResultsRenderer
+                ?.tabs
+                ?.firstOrNull()
+                ?.tabRenderer
+                ?.content
+                ?.sectionListRenderer
             BrowseResult(
                 title =
                     response.header
@@ -1038,17 +1045,66 @@ class YouTube {
                         ?.runs
                         ?.firstOrNull()
                         ?.text,
-                items =
-                    response.contents
-                        ?.singleColumnBrowseResultsRenderer
-                        ?.tabs
-                        ?.firstOrNull()
-                        ?.tabRenderer
-                        ?.content
-                        ?.sectionListRenderer
-                        ?.contents
-                        ?.mapNotNull { browseSection(it, songString) }
-                        .orEmpty(),
+                items = sectionList?.contents?.mapNotNull { browseSection(it, songString) }.orEmpty(),
+                continuation = sectionList?.continuations?.getContinuation()
+                    ?: sectionList?.contents.orEmpty().firstNotNullOfOrNull { content ->
+                        content.musicShelfRenderer?.continuations?.getContinuation()
+                            ?: content.musicPlaylistShelfRenderer?.continuations?.getContinuation()
+                            ?: content.gridRenderer?.continuations?.getContinuation()
+                    },
+            )
+        }
+
+    /**
+     * Reads the next page of a YouTube Music browse result. Artist song and album shelves can
+     * carry continuation tokens even after their initial "More" page.
+     */
+    suspend fun browseContinuation(
+        continuation: String,
+        songString: String = "Song",
+    ): Result<BrowseResult> =
+        runCatching {
+            val response = customQuery(browseId = null, continuation = continuation).getOrThrow()
+            val continuationContents = response.continuationContents
+            val sections = mutableListOf<BrowseResult.Item>()
+            val sectionPage = continuationContents?.sectionListContinuation
+            sectionPage?.contents
+                ?.mapNotNull { browseSection(it, songString) }
+                ?.let(sections::addAll)
+
+            val playlistPage = continuationContents?.musicPlaylistShelfContinuation
+            val playlistItems = playlistPage?.contents.orEmpty().mapNotNull { content ->
+                content.musicResponsiveListItemRenderer?.let(::browseListItem)
+                    ?: content.musicMultiRowListItemRenderer?.let(::browseEpisode)
+            }
+            if (playlistItems.isNotEmpty()) sections.add(BrowseResult.Item(title = null, items = playlistItems))
+
+            val musicPage = continuationContents?.musicShelfContinuation
+            val musicItems = musicPage?.contents.orEmpty().mapNotNull { content ->
+                content.musicResponsiveListItemRenderer?.let(::browseListItem)
+                    ?: content.musicMultiRowListItemRenderer?.let(::browseEpisode)
+            }
+            if (musicItems.isNotEmpty()) sections.add(BrowseResult.Item(title = null, items = musicItems))
+
+            val gridPage = continuationContents?.gridContinuation
+            val gridItems = gridPage?.items.orEmpty().mapNotNull { item ->
+                item.musicTwoRowItemRenderer?.let { RelatedPage.fromMusicTwoRowItemRenderer(it, songString) }
+            }
+            if (gridItems.isNotEmpty()) sections.add(BrowseResult.Item(title = null, items = gridItems))
+
+            val nestedSectionContinuation = sectionPage?.contents.orEmpty().firstNotNullOfOrNull { content ->
+                content.musicShelfRenderer?.continuations?.getContinuation()
+                    ?: content.musicPlaylistShelfRenderer?.continuations?.getContinuation()
+                    ?: content.gridRenderer?.continuations?.getContinuation()
+            }
+            BrowseResult(
+                title = null,
+                items = sections,
+                continuation = sectionPage?.continuations?.getContinuation()
+                    ?: nestedSectionContinuation
+                    ?: playlistPage?.continuations?.getContinuation()
+                    ?: musicPage?.continuations?.getContinuation()
+                    ?: gridPage?.continuations?.getContinuation(),
             )
         }
 
