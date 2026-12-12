@@ -227,7 +227,6 @@ internal class StreamRepositoryImpl(
                             ", expires in ${response.streamingData?.expiresInSeconds}s",
                     )
                     val durationSecond = response.videoDetails?.lengthSeconds?.toIntOrNull()
-                    val durationSecond = response.videoDetails?.lengthSeconds?.toIntOrNull()
                     val resolvedFormat = NewFormatEntity(
                             videoId = if (VIDEO_QUALITY.itags.contains(format?.itag)) "${MERGING_DATA_TYPE.VIDEO}$videoId" else videoId,
                             itag = format?.itag ?: itag,
@@ -287,23 +286,20 @@ internal class StreamRepositoryImpl(
                             .replace(Regex("\\s+"), " ")
                             .trim()
                         metadataScope.launch {
-                            val result = runCatching { youTube.searchTidalMetadata(query, durationSecond) }
-                            val metadata = result.getOrNull()
-                            if (metadata != null) {
-                                localDataSource.getNewFormat(resolvedFormat.videoId)?.let { stored ->
-                                    localDataSource.updateNewFormat(
-                                        stored.copy(
-                                            bpm = metadata.bpm,
-                                            musicKey = metadata.musicKey,
-                                            keyScale = metadata.keyScale,
-                                        ),
-                                    )
+                            youTube.searchTidalMetadata(query, durationSecond)
+                                .onSuccess { metadata ->
+                                    localDataSource.getNewFormat(resolvedFormat.videoId)?.let { stored ->
+                                        localDataSource.updateNewFormat(
+                                            stored.copy(
+                                                bpm = metadata.bpm,
+                                                musicKey = metadata.musicKey,
+                                                keyScale = metadata.keyScale,
+                                            ),
+                                        )
+                                    }
+                                }.onFailure { error ->
+                                    Logger.w("Stream", "Deferred Tidal metadata failed for " + videoId + ": " + error.message)
                                 }
-                            } else {
-                                result.exceptionOrNull()?.let {
-                                    Logger.w("Stream", "Deferred Tidal metadata failed for " + videoId + ": " + it.message)
-                                }
-                            }
                         }
                     }
 
