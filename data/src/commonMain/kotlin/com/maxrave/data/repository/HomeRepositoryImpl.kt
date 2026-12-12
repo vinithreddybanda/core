@@ -411,31 +411,43 @@ internal class HomeRepositoryImpl(
         songString: String,
     ): Flow<Resource<BrowsePage>> =
         flow {
-            youTube
-                .browse(browseId = browseId, params = params, songString = songString)
-                .onSuccess { result ->
-                    emit(
-                        Resource.Success(
-                            BrowsePage(
-                                title = result.title,
-                                contents =
-                                    result.items
-                                        .flatMap { it.items }
-                                        .distinctBy { it.id }
-                                        .map { it.toHomeContent() },
-                                moods =
-                                    result.items.flatMap { it.moods }.map { item ->
-                                        MoodItem(
-                                            title = item.title,
-                                            params = item.endpoint.params ?: "",
-                                            stripeColor = item.stripeColor,
-                                        )
-                                    },
-                            ),
-                        ),
-                    )
-                }.onFailure { e ->
-                    emit(Resource.Error<BrowsePage>(e.message.toString()))
+            val firstPage = youTube.browse(browseId = browseId, params = params, songString = songString)
+                .getOrElse { error ->
+                    emit(Resource.Error<BrowsePage>(error.message ?: "Could not load browse page"))
+                    return@flow
                 }
+            val allItems = firstPage.items.flatMap { it.items }.toMutableList()
+            val seenIds = allItems.mapTo(mutableSetOf()) { it.id }
+            var continuation = firstPage.continuation
+            var pagesLoaded = 0
+            while (continuation != null && pagesLoaded < 50) {
+                val nextPage = youTube.browseContinuation(continuation, songString).getOrElse { error ->
+                    emit(Resource.Error<BrowsePage>(error.message ?: "Could not load the next catalogue page"))
+                    return@flow
+                }
+                nextPage.items.flatMap { it.items }.forEach { item ->
+                    if (seenIds.add(item.id)) allItems.add(item)
+                }
+                val nextContinuation = nextPage.continuation
+                if (nextContinuation == continuation) break
+                continuation = nextContinuation
+                pagesLoaded++
+            }
+            emit(
+                Resource.Success(
+                    BrowsePage(
+                        title = firstPage.title,
+                        contents = allItems.map { it.toHomeContent() },
+                        moods =
+                            firstPage.items.flatMap { it.moods }.map { item ->
+                                MoodItem(
+                                    title = item.title,
+                                    params = item.endpoint.params ?: "",
+                                    stripeColor = item.stripeColor,
+                                )
+                            },
+                    ),
+                ),
+            )
         }.flowOn(Dispatchers.IO)
 }
