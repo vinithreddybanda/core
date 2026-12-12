@@ -133,6 +133,7 @@ internal class MediaServiceHandlerImpl(
     private val backgroundScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val context: Context = getKoin().get()
     override val player: MediaPlayerInterface = getKoin().get()
+    private var userVolume: Float = runBlocking { dataStoreManager.playerVolume.first() }.coerceIn(0f, 1f)
 
     @Volatile
     private var discordRPC: RichPresenceClient? = null
@@ -189,7 +190,7 @@ internal class MediaServiceHandlerImpl(
                 isNextAvailable = player.hasNextMediaItem(),
                 isPreviousAvailable = player.hasPreviousMediaItem(),
                 isCrossfading = false,
-                volume = 1f,
+                volume = userVolume,
             ),
         )
 
@@ -347,6 +348,7 @@ internal class MediaServiceHandlerImpl(
         getFormatJob = Job()
         jobWatchtime = Job()
         skipSilent = runBlocking { dataStoreManager.skipSilent.first() == TRUE }
+        player.volume = userVolume
         // Collected rather than read once like the settings around it: the equalizer is adjusted
         // while music is playing, and a curve that only takes effect after a restart is useless
         // for judging what you just changed.
@@ -1081,7 +1083,12 @@ internal class MediaServiceHandlerImpl(
 
     override suspend fun onPlayerEvent(playerEvent: PlayerEvent) {
         when (playerEvent) {
-            is PlayerEvent.UpdateVolume -> {}
+            is PlayerEvent.UpdateVolume -> {
+                userVolume = playerEvent.newVolume.coerceIn(0f, 1f)
+                player.volume = userVolume
+                _controlState.update { it.copy(volume = userVolume) }
+                dataStoreManager.setPlayerVolume(userVolume)
+            }
 
             PlayerEvent.Backward -> {
                 player.seekBack()
@@ -2444,12 +2451,12 @@ internal class MediaServiceHandlerImpl(
         runBlocking {
             normalizeVolume = dataStoreManager.normalizeVolume.first() == TRUE
         }
+        player.volume = userVolume
         if (!normalizeVolume) {
             loudnessEnhancer?.enabled = false
             loudnessEnhancer?.release()
             loudnessEnhancer = null
             volumeNormalizationJob?.cancel()
-            player.volume = 1f
             return
         }
 
