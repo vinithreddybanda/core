@@ -309,7 +309,7 @@ internal class HomeRepositoryImpl(
                                         it.copy(title = "$title · ${it.title}".trimEnd(' ', '·'))
                                     },
                                     artists = accumulated.artists.copy(
-                                        itemArtists = accumulated.artists.itemArtists + value.artists.itemArtists,
+                                        itemArtists = ArrayList(accumulated.artists.itemArtists + value.artists.itemArtists),
                                     ),
                                     podcasts = value.podcasts ?: accumulated.podcasts,
                                 )
