@@ -6,6 +6,7 @@ data class Chart(
     val listChartItem: List<ChartItemPlaylist>,
     // Null where the country's chart carries no podcast shelf (only the US one does, so far).
     val podcasts: ChartPodcasts? = null,
+    val songShelves: List<ChartSongShelf> = emptyList(),
 )
 
 /**
@@ -16,4 +17,10 @@ data class Chart(
 data class ChartPodcasts(
     val title: String,
     val shows: List<ItemArtist>,
+)
+
+/** A ranked chart shelf containing individual song rows rather than playlist cards. */
+data class ChartSongShelf(
+    val title: String,
+    val tracks: List<com.maxrave.domain.data.model.browse.album.Track>,
 )
