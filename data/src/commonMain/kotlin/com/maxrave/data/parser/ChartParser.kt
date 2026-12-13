@@ -5,8 +5,12 @@ import com.maxrave.domain.data.model.home.chart.Artists
 import com.maxrave.domain.data.model.home.chart.Chart
 import com.maxrave.domain.data.model.home.chart.ChartItemPlaylist
 import com.maxrave.domain.data.model.home.chart.ChartPodcasts
+import com.maxrave.domain.data.model.home.chart.ChartSongShelf
+import com.maxrave.data.mapping.toTrack
 import com.maxrave.domain.data.model.home.chart.ItemArtist
 import com.maxrave.kotlinytmusicscraper.models.MusicCarouselShelfRenderer
+import com.maxrave.kotlinytmusicscraper.models.MusicShelfRenderer
+import com.maxrave.kotlinytmusicscraper.parser.toSongItem
 import com.maxrave.kotlinytmusicscraper.models.SectionListRenderer
 
 internal fun parseChart(data: SectionListRenderer?): Chart? {
@@ -14,6 +18,7 @@ internal fun parseChart(data: SectionListRenderer?): Chart? {
     val listArtistItem: ArrayList<ItemArtist> = arrayListOf()
     val listItemPlaylist: ArrayList<ChartItemPlaylist> = arrayListOf()
     var podcasts: ChartPodcasts? = null
+    val songShelves: ArrayList<ChartSongShelf> = arrayListOf()
     content.forEach {
         val contents = it.musicCarouselShelfRenderer?.contents ?: return@forEach
         val pageType =
@@ -44,8 +49,29 @@ internal fun parseChart(data: SectionListRenderer?): Chart? {
                     )
             }
         } else {
-            // Only two-row playlist cards belong here. A shelf of list rows — the US chart's "Weekly
-            // top podcast shows" — used to hit `return null` and blank the whole chart.
+            val tracks = contents.mapNotNull { contentItem ->
+                val renderer = contentItem.musicResponsiveListItemRenderer ?: return@mapNotNull null
+                MusicShelfRenderer.Content(
+                    musicResponsiveListItemRenderer = renderer,
+                    musicMultiRowListItemRenderer = null,
+                    continuationItemRenderer = null,
+                ).toSongItem()?.toTrack()
+            }
+            if (tracks.isNotEmpty()) {
+                songShelves.add(
+                    ChartSongShelf(
+                        title = it.musicCarouselShelfRenderer
+                            ?.header
+                            ?.musicCarouselShelfBasicHeaderRenderer
+                            ?.title
+                            ?.runs
+                            ?.firstOrNull()
+                            ?.text ?: "",
+                        tracks = tracks,
+                    ),
+                )
+            }
+            // Chart playlists use two-row cards; song charts use responsive list rows.
             val playlists =
                 contents.mapNotNull { contentItem ->
                     val item = contentItem.musicTwoRowItemRenderer ?: return@mapNotNull null
@@ -83,6 +109,7 @@ internal fun parseChart(data: SectionListRenderer?): Chart? {
         countries = null,
         listChartItem = listItemPlaylist,
         podcasts = podcasts,
+        songShelves = songShelves,
     )
 }
 
