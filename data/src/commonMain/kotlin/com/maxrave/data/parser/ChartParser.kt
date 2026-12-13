@@ -104,6 +104,27 @@ internal fun parseChart(data: SectionListRenderer?): Chart? {
             }
         }
     }
+    // YouTube Music frequently serves chart collections as gridRenderer rather than
+    // musicCarouselShelfRenderer. Keep these collections instead of silently dropping them.
+    content.forEach { section ->
+        val grid = section.gridRenderer ?: return@forEach
+        val title = grid.header?.gridHeaderRenderer?.title?.runs?.joinToString("") { it.text }.orEmpty()
+        val playlists = grid.items.mapNotNull { gridItem ->
+            val item = gridItem.musicTwoRowItemRenderer ?: return@mapNotNull null
+            val id = item.navigationEndpoint?.browseEndpoint?.browseId ?: return@mapNotNull null
+            val itemTitle = item.title?.runs?.joinToString("") { it.text }.orEmpty()
+            if (itemTitle.isBlank()) return@mapNotNull null
+            ResultPlaylist(
+                id = id,
+                thumbnails = item.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails?.toListThumbnail() ?: emptyList(),
+                title = itemTitle,
+                author = item.subtitle?.runs?.joinToString(" ") { it.text }.orEmpty(),
+            )
+        }
+        if (playlists.isNotEmpty()) {
+            listItemPlaylist.add(ChartItemPlaylist(title = title, playlists = playlists))
+        }
+    }
     return Chart(
         artists = Artists(itemArtists = listArtistItem, playlist = ""),
         countries = null,
