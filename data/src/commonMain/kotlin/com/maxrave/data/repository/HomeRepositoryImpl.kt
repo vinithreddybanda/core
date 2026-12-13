@@ -273,7 +273,47 @@ internal class HomeRepositoryImpl(
                                 ?.sectionListRenderer
                         val chart = parseChart(data)
                         if (chart != null) {
-                            emit(Resource.Success<Chart>(chart))
+                            // The initial Charts response contains category chips. Each chip is a
+                            // separate browse endpoint; fetching only FEmusic_charts returns just
+                            // the currently selected category (usually Trending).
+                            val categoryCharts = data?.header?.chipCloudRenderer?.chips.orEmpty()
+                                .mapNotNull { chip ->
+                                    val renderer = chip.chipCloudChipRenderer
+                                    val endpoint = renderer.navigationEndpoint.browseEndpoint
+                                        ?: return@mapNotNull null
+                                    val title = renderer.text?.runs?.joinToString("") { it.text }.orEmpty()
+                                    if (endpoint.browseId.isBlank() || title.isBlank()) return@mapNotNull null
+                                    runCatching {
+                                        youTube.customQuery(
+                                            browseId = endpoint.browseId,
+                                            params = endpoint.params,
+                                            country = countryCode,
+                                        ).getOrNull()?.let { response ->
+                                            val section = response.contents
+                                                ?.singleColumnBrowseResultsRenderer
+                                                ?.tabs?.firstOrNull()?.tabRenderer
+                                                ?.content?.sectionListRenderer
+                                            title to parseChart(section)
+                                        }
+                                    }.getOrNull()?.takeIf { it.second != null }
+                                }
+                            val expanded = categoryCharts.fold(chart) { accumulated, entry ->
+                                val (title, category) = entry
+                                val value = category ?: return@fold accumulated
+                                accumulated.copy(
+                                    listChartItem = accumulated.listChartItem + value.listChartItem.map {
+                                        it.copy(title = "$title · ${it.title}".trimEnd(' ', '·'))
+                                    },
+                                    songShelves = accumulated.songShelves + value.songShelves.map {
+                                        it.copy(title = "$title · ${it.title}".trimEnd(' ', '·'))
+                                    },
+                                    artists = accumulated.artists.copy(
+                                        itemArtists = accumulated.artists.itemArtists + value.artists.itemArtists,
+                                    ),
+                                    podcasts = value.podcasts ?: accumulated.podcasts,
+                                )
+                            }
+                            emit(Resource.Success<Chart>(expanded))
                         } else {
                             emit(Resource.Error<Chart>("Error"))
                         }
