@@ -277,6 +277,7 @@ internal class HomeRepositoryImpl(
                             // separate browse endpoint; fetching only FEmusic_charts returns just
                             // the currently selected category (usually Trending).
                             val categoryCharts = data?.header?.chipCloudRenderer?.chips.orEmpty()
+                                .filterNot { it.chipCloudChipRenderer.isSelected == true }
                                 .mapNotNull { chip ->
                                     val renderer = chip.chipCloudChipRenderer
                                     val endpoint = renderer.navigationEndpoint.browseEndpoint
