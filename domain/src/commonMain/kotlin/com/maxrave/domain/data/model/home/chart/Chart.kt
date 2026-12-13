@@ -7,6 +7,16 @@ data class Chart(
     // Null where the country's chart carries no podcast shelf (only the US one does, so far).
     val podcasts: ChartPodcasts? = null,
     val songShelves: List<ChartSongShelf> = emptyList(),
+    val categories: List<ChartCategory> = emptyList(),
+)
+
+/** One independently browsable category returned by YouTube Music Charts. */
+data class ChartCategory(
+    val title: String,
+    val artists: List<ItemArtist> = emptyList(),
+    val listChartItem: List<ChartItemPlaylist> = emptyList(),
+    val podcasts: ChartPodcasts? = null,
+    val songShelves: List<ChartSongShelf> = emptyList(),
 )
 
 /**
