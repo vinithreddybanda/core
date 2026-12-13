@@ -273,10 +273,15 @@ internal class HomeRepositoryImpl(
                                 ?.sectionListRenderer
                         val chart = parseChart(data)
                         if (chart != null) {
-                            // The initial Charts response contains category chips. Each chip is a
-                            // separate browse endpoint; fetching only FEmusic_charts returns just
-                            // the currently selected category (usually Trending).
-                            val categoryCharts = data?.header?.chipCloudRenderer?.chips.orEmpty()
+                            // Each chip is an independent chart browse endpoint. Preserve
+                            // the selected response and every successfully fetched category.
+                            val chips = data?.header?.chipCloudRenderer?.chips.orEmpty()
+                            val selectedTitle = chips.firstOrNull {
+                                it.chipCloudChipRenderer.isSelected == true
+                            }?.chipCloudChipRenderer?.text?.runs
+                                ?.joinToString("") { it.text }
+                                ?.takeIf { it.isNotBlank() } ?: "Trending"
+                            val otherCategories = chips
                                 .filterNot { it.chipCloudChipRenderer.isSelected == true }
                                 .mapNotNull { chip ->
                                     val renderer = chip.chipCloudChipRenderer
@@ -296,25 +301,33 @@ internal class HomeRepositoryImpl(
                                                 ?.content?.sectionListRenderer
                                             title to parseChart(section)
                                         }
-                                    }.getOrNull()?.takeIf { it.second != null }
+                                    }.getOrNull()?.let { (title, parsed) ->
+                                        parsed?.let { title to it }
+                                    }
                                 }
-                            val expanded = categoryCharts.fold(chart) { accumulated, entry ->
-                                val (title, category) = entry
-                                val value = category ?: return@fold accumulated
-                                accumulated.copy(
-                                    listChartItem = accumulated.listChartItem + value.listChartItem.map {
-                                        it.copy(title = "$title · ${it.title}".trimEnd(' ', '·'))
-                                    },
-                                    songShelves = accumulated.songShelves + value.songShelves.map {
-                                        it.copy(title = "$title · ${it.title}".trimEnd(' ', '·'))
-                                    },
-                                    artists = accumulated.artists.copy(
-                                        itemArtists = ArrayList(accumulated.artists.itemArtists + value.artists.itemArtists),
+                            val categories = buildList {
+                                add(
+                                    com.maxrave.domain.data.model.home.chart.ChartCategory(
+                                        title = selectedTitle,
+                                        artists = chart.artists.itemArtists,
+                                        listChartItem = chart.listChartItem,
+                                        podcasts = chart.podcasts,
+                                        songShelves = chart.songShelves,
                                     ),
-                                    podcasts = value.podcasts ?: accumulated.podcasts,
                                 )
-                            }
-                            emit(Resource.Success<Chart>(expanded))
+                                otherCategories.forEach { (title, value) ->
+                                    add(
+                                        com.maxrave.domain.data.model.home.chart.ChartCategory(
+                                            title = title,
+                                            artists = value.artists.itemArtists,
+                                            listChartItem = value.listChartItem,
+                                            podcasts = value.podcasts,
+                                            songShelves = value.songShelves,
+                                        ),
+                                    )
+                                }
+                            }.distinctBy { it.title.lowercase() }
+                            emit(Resource.Success<Chart>(chart.copy(categories = categories)))
                         } else {
                             emit(Resource.Error<Chart>("Error"))
                         }
